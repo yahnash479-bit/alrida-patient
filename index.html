@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تطبيق المريض | منصة الرضا للرعاية التمريضية</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body {
+      font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+      background-color: #f4f7f9;
+      color: #0f172a;
+    }
+    .glass-header {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #0f766e, #0d9488);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+    }
+    .cert-border {
+      background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
+      border: 3px double #0f766e;
+      box-shadow: 0 12px 32px rgba(15, 118, 110, 0.12);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="glass-header border-b border-slate-200 sticky top-0 z-40 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-500 flex items-center justify-center text-white shadow-md">
+          <i data-lucide="heart-pulse" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 id="brand-title" class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">منصة الرضا للرعاية التمريضية</h1>
+          <p id="brand-subtitle" class="text-xs text-teal-700 font-semibold">مركز وعيادة الرضا — نبل، عبارة النعناع</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <button data-app-view="patient" class="app-nav-btn tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>تطبيق المريض</span>
+        </button>
+        <button data-app-view="nurse" class="app-nav-btn hidden px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition flex items-center gap-1.5">
+          <i data-lucide="stethoscope" class="w-4 h-4"></i>
+          <span>تطبيق الممرض</span>
+          <span id="nurse-badge-count" class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded-full hidden">0</span>
+        </button>
+        <button data-app-view="admin" class="app-nav-btn hidden px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition flex items-center gap-1.5">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          <span>لوحة التحكم</span>
+        </button>
+        <button data-app-view="certificate" class="app-nav-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 transition flex items-center gap-1.5 border border-amber-200">
+          <i data-lucide="award" class="w-4 h-4 text-amber-600"></i>
+          <span>شهادة التوثيق</span>
+        </button>
+      </nav>
+
+      <!-- Live Regional Clock, Cloud Sync Pill & WhatsApp Quick CTA -->
+      <div class="flex items-center gap-2">
+        <span id="cloud-sync-pill" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+          <span id="cloud-sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="cloud-sync-text">جاري الاتصال السحابي...</span>
+        </span>
+        <div class="hidden md:flex flex-col items-end text-[11px] leading-tight bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+          <span class="text-slate-500 font-medium">توقيت المنطقة (سوريا)</span>
+          <span id="syria-clock" class="font-bold text-teal-800">--:--</span>
+        </div>
+        <a id="header-whatsapp-btn" href="https://wa.me/963938666608" target="_blank" rel="noopener noreferrer"
+           class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          <span>واتساب مباشر</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ==================== 1. PATIENT APP VIEW ==================== -->
+    <section id="view-patient" class="app-view space-y-6">
+      <!-- Patient Sub-navigation -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap gap-2">
+          <button data-patient-tab="request" class="patient-tab-btn bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition">
+            <i data-lucide="file-plus-2" class="w-4 h-4"></i>
+            <span>طلب ممرض</span>
+          </button>
+          <button data-patient-tab="my-orders" class="patient-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+            <span>الطلبات المرسلة</span>
+            <span id="patient-orders-count" class="bg-teal-600 text-white text-xs px-2 py-0.5 rounded-full">0</span>
+          </button>
+          <button data-patient-tab="notifications" class="patient-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span>الإشعارات</span>
+            <span id="patient-notif-count" class="bg-rose-600 text-white text-xs px-2 py-0.5 rounded-full hidden">0</span>
+          </button>
+          <button data-patient-tab="nurse-profile" class="patient-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition">
+            <i data-lucide="user-check" class="w-4 h-4"></i>
+            <span>ملف الممرض والعيادة</span>
+          </button>
+        </div>
+
+        <div id="patient-saved-pill" class="text-xs bg-teal-50 text-teal-800 border border-teal-200 px-3 py-1.5 rounded-xl font-semibold flex items-center gap-2 hidden">
+          <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-600"></i>
+          <span id="patient-saved-label">مرحباً</span>
+          <button id="btn-edit-patient-profile" class="underline text-teal-900 hover:text-teal-700 mr-1">تعديل</button>
+        </div>
+      </div>
+
+      <!-- Urgent Quick-Request (Phone Only - Instant Send) -->
+      <div class="bg-gradient-to-r from-rose-700 to-red-600 text-white rounded-2xl p-4 sm:p-5 shadow-md">
+        <form id="urgent-quick-form" class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <i data-lucide="siren" class="w-6 h-6 text-white animate-pulse"></i>
+            </div>
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold">طلب حالة مستعجلة فوري</h2>
+              <p class="text-xs text-rose-100">أدخل رقم هاتفك فقط وسيتم إرسال الطلب المستعجل فوراً للممرض ولوحة التحكم والتلجرام</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <input id="urgent-quick-phone" type="tel" required placeholder="أدخل رقم الهاتف فقط..."
+                   class="w-full sm:w-52 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-bold placeholder:font-normal outline-none focus:ring-2 focus:ring-amber-300" />
+            <button type="submit"
+                    class="w-full sm:w-auto bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl text-sm flex items-center justify-center gap-1.5 shadow transition shrink-0">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+              <span>إرسال مستعجل فوراً</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Patient Tab: Request Nurse -->
+      <div id="patient-tab-request" class="patient-tab-panel grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left/Main Form -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-slate-900">تقديم طلب رعاية تمريضية</h2>
+              <p class="text-xs text-slate-500 mt-0.5">يصل الطلب فوراً إلى الممرض وإشعارات لوحة التحكم والتلجرام</p>
+            </div>
+            <span id="nurse-live-pill" class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5">
+              <span id="nurse-live-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="nurse-live-text">الممرض متواجد لأي خدمة</span>
+            </span>
+          </div>
+
+          <!-- 3 Status Lights Panel (Controllable from Patient App) -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="traffic-cone" class="w-4 h-4 text-teal-700"></i>
+                <span>حالة تواجد الممرض المباشرة (تُحدّث من لوحة التحكم):</span>
+              </p>
+              <span id="light-active-summary" class="text-[11px] font-bold text-emerald-700">الضوء الأخضر مفعّل</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" data-light="green" class="light-ctrl-btn text-right p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 transition flex items-start gap-2.5">
+                <span class="w-4 h-4 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981] shrink-0 mt-0.5"></span>
+                <div class="text-[11px] leading-snug">
+                  <strong class="block text-emerald-900">الضوء الأخضر</strong>
+                  <span class="text-emerald-800">الممرض متواجد لأي خدمة</span>
+                </div>
+              </button>
+              <button type="button" data-light="yellow" class="light-ctrl-btn text-right p-3 rounded-xl border border-slate-200 bg-white hover:bg-amber-50/50 transition flex items-start gap-2.5">
+                <span class="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_10px_#fbbf24] shrink-0 mt-0.5"></span>
+                <div class="text-[11px] leading-snug">
+                  <strong class="block text-amber-900">الضوء الأصفر</strong>
+                  <span class="text-amber-800">الممرض متواجد عند مريض وفور الانتهاء سيأتي إليك</span>
+                </div>
+              </button>
+              <button type="button" data-light="red" class="light-ctrl-btn text-right p-3 rounded-xl border border-slate-200 bg-white hover:bg-rose-50/50 transition flex items-start gap-2.5">
+                <span class="w-4 h-4 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e] shrink-0 mt-0.5"></span>
+                <div class="text-[11px] leading-snug">
+                  <strong class="block text-rose-900">الضوء الأحمر</strong>
+                  <span class="text-rose-800">الممرض غير متواجد يرجى إرسال الطلب وسيتم الرد في أقرب وقت</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Visible Nursing Procedures Cards with Icons (No Pricing) -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                <i data-lucide="stethoscope" class="w-4 h-4 text-teal-700"></i>
+                <span>الإجراءات التمريضية المتاحة (اختر الإجراء المطلوب):</span>
+              </h3>
+            </div>
+            <div id="patient-procedures-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <!-- Friday & Martyrs Banners -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+              <i data-lucide="heart-handshake" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+              <div class="text-xs">
+                <p class="font-bold text-amber-900">مبادرة عوائل الشهداء والأيتام</p>
+                <p class="text-amber-800 mt-0.5">الزيارات التمريضية مجانية بالكامل طيلة أيام الأسبوع.</p>
+              </div>
+            </div>
+            <div id="friday-status-banner" class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5">
+              <i data-lucide="calendar-clock" class="w-5 h-5 text-teal-600 shrink-0 mt-0.5"></i>
+              <div class="text-xs">
+                <p class="font-bold text-slate-900">زيارات يوم الجمعة المجانية</p>
+                <p id="friday-banner-text" class="text-slate-600 mt-0.5">تتفعل تلقائياً يوم الجمعة الساعة 12:00 مساءً بتوقيت المنطقة.</p>
+              </div>
+            </div>
+          </div>
+
+          <form id="patient-request-form" class="space-y-4">
+            <!-- Patient Name & Phone (Auto-filled after first registration) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم المريض الكامل *</label>
+                <input id="req-patient-name" type="text" required placeholder="أدخل الاسم الثلاثي"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم الهاتف (للتواصل والواتساب) *</label>
+                <input id="req-patient-phone" type="tel" required placeholder="مثال: 09xxxxxxxx"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none" />
+              </div>
+            </div>
+
+            <!-- Location + Map Pin Picker -->
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="block text-xs font-bold text-slate-700">موقع المريض بالتفصيل *</label>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" id="btn-toggle-map" class="text-xs font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200 transition">
+                    <i data-lucide="map" class="w-3.5 h-3.5"></i>
+                    <span>تحديد بالدبوس على الخريطة</span>
+                  </button>
+                  <button type="button" id="btn-detect-gps" class="text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center gap-1 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200 transition">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                    <span>تحديد تلقائي (GPS)</span>
+                  </button>
+                </div>
+              </div>
+              <input id="req-patient-location" type="text" required placeholder="مثال: نبل - الحي الشمالي - بناء رقم ... أو اختر بالدبوس"
+                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none" />
+              <p id="gps-coords-note" class="text-[11px] text-teal-700 hidden"></p>
+              <div id="map-picker-wrapper" class="hidden border border-slate-200 rounded-2xl overflow-hidden bg-slate-50">
+                <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-700">
+                  <span>انقر على الخريطة أو اسحب الدبوس لتحديد موقع المريض بدقة</span>
+                  <span id="map-pin-coords" class="font-mono font-bold text-teal-800" dir="ltr">36.37557, 36.99171</span>
+                </div>
+                <div id="patient-map-container" style="height: 250px; width: 100%;"></div>
+              </div>
+            </div>
+
+            <!-- Hidden selected procedure synced with visual cards -->
+            <input type="hidden" id="req-procedure" value="p1" />
+            <!-- Priority -->
+            <div class="grid grid-cols-1 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">تصنيف الحالة *</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="cursor-pointer border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 hover:bg-slate-50 has-[:checked]:border-teal-600 has-[:checked]:bg-teal-50">
+                    <input type="radio" name="priority" value="عادية" checked class="accent-teal-700" />
+                    <span class="text-xs font-bold text-slate-800">طلب عادي</span>
+                  </label>
+                  <label class="cursor-pointer border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 hover:bg-rose-50 has-[:checked]:border-rose-600 has-[:checked]:bg-rose-50">
+                    <input type="radio" name="priority" value="مستعجلة" class="accent-rose-600" />
+                    <span class="text-xs font-bold text-rose-700">حالة مستعجلة</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Visit Time (Day / Night) & Nurse Selection -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">نوع الزيارة *</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="cursor-pointer border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 hover:bg-amber-50 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50">
+                    <input type="radio" name="visitTime" value="نهارية" checked class="accent-amber-600" />
+                    <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+                    <span class="text-xs font-bold text-slate-800">زيارة نهارية</span>
+                  </label>
+                  <label class="cursor-pointer border border-slate-200 rounded-xl p-2.5 flex items-center gap-2 hover:bg-indigo-50 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
+                    <input type="radio" name="visitTime" value="ليلية" class="accent-indigo-700" />
+                    <i data-lucide="moon" class="w-4 h-4 text-indigo-600"></i>
+                    <span class="text-xs font-bold text-slate-800">زيارة ليلية</span>
+                  </label>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">اختيار الممرض المتاح</label>
+                <select id="req-nurse-select"
+                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                </select>
+              </div>
+            </div>
+
+            <!-- Special Free Categories -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+              <p class="text-xs font-extrabold text-slate-800">خيارات الإعفاء والمجانية:</p>
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input id="req-martyr-orphan" type="checkbox" class="w-4 h-4 accent-amber-600 rounded" />
+                <span class="text-xs font-bold text-slate-800">عوائل الشهداء والأيتام (مجانية بالكامل طيلة أيام الأسبوع)</span>
+              </label>
+              <label id="friday-checkbox-wrap" class="flex items-center gap-2.5 cursor-pointer">
+                <input id="req-friday-free" type="checkbox" class="w-4 h-4 accent-teal-600 rounded" />
+                <span class="text-xs font-bold text-slate-800">زيارة يوم الجمعة المجانية <span id="friday-lock-badge" class="text-[11px] font-semibold text-rose-600 mr-1">(مغلق — يتفعل الجمعة 12:00 مساءً)</span></span>
+              </label>
+            </div>
+
+            <!-- Notes -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">ملاحظات إضافية عن الحالة (اختياري)</label>
+              <textarea id="req-notes" rows="2" placeholder="أعراض، أدوية حالية، أو تفاصيل الوصول..."
+                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+            </div>
+
+            <!-- Exemption Summary + Submit Buttons -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div class="text-xs">
+                <span class="text-slate-500 font-semibold">حالة الرسوم:</span>
+                <span id="req-cost-preview" class="font-extrabold text-teal-700 mr-1">خدمة تمريضية معتمدة</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="btn-send-whatsapp-request"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow-sm transition">
+                  <i data-lucide="message-circle" class="w-4 h-4"></i>
+                  <span>طلب عبر واتساب</span>
+                </button>
+                <button type="submit"
+                        class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow-md transition">
+                  <i data-lucide="send" class="w-4 h-4"></i>
+                  <span>إرسال الطلب الآن</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right Sidebar: Nurse Summary Card + Available Nurses -->
+        <aside class="space-y-5">
+          <div class="bg-gradient-to-br from-teal-800 to-emerald-900 text-white rounded-2xl p-5 shadow-md space-y-3">
+            <div class="flex items-center gap-3">
+              <div class="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl font-extrabold">
+                <i data-lucide="user-round-check" class="w-7 h-7"></i>
+              </div>
+              <div>
+                <span class="text-[11px] bg-emerald-400/20 text-emerald-100 px-2 py-0.5 rounded-full font-semibold">الممرض المسؤول</span>
+                <h3 id="sidebar-nurse-name" class="text-lg font-extrabold mt-0.5">يحيى حسان نشاب</h3>
+                <p class="text-xs text-teal-100">خريج جامعة حلب — كلية التمريض</p>
+              </div>
+            </div>
+            <p id="sidebar-clinic-loc" class="text-xs text-teal-100 flex items-center gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+              <span>مركز وعيادة الرضا — نبل، عبارة النعناع</span>
+            </p>
+            <p id="sidebar-nurse-phone" class="text-xs text-teal-100 flex items-center gap-1.5">
+              <i data-lucide="phone" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+              <span dir="ltr">0938666608</span>
+            </p>
+            <div class="pt-2 flex gap-2">
+              <a id="sidebar-whatsapp-link" href="https://wa.me/963938666608" target="_blank" rel="noopener noreferrer"
+                 class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                <span>تواصل واتساب</span>
+              </a>
+              <button id="btn-go-nurse-cv" class="bg-white/15 hover:bg-white/25 text-white font-bold text-xs px-3 py-2.5 rounded-xl transition">
+                السيرة الذاتية
+              </button>
+            </div>
+          </div>
+
+          <!-- Available Nurses Mini List -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <h4 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="users" class="w-4 h-4 text-teal-700"></i>
+              <span>الممرضون المتاحون حالياً</span>
+            </h4>
+            <div id="patient-available-nurses" class="space-y-2"></div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Patient Tab: My Sent Orders -->
+      <div id="patient-tab-my-orders" class="patient-tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">الطلبات المرسلة وحالتها المباشرة</h2>
+            <p class="text-xs text-slate-500">تتحدث حالة طلبك تلقائياً فور استجابة الممرض</p>
+          </div>
+        </div>
+        <div id="patient-orders-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Patient Tab: Notifications -->
+      <div id="patient-tab-notifications" class="patient-tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 class="text-lg font-extrabold text-slate-900">إشعارات المريض</h2>
+          <button id="btn-clear-patient-notifs" class="text-xs font-bold text-slate-500 hover:text-rose-600">تحديد الكل كمقروء</button>
+        </div>
+        <div id="patient-notifs-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Patient Tab: Nurse CV & Clinic -->
+      <div id="patient-tab-nurse-profile" class="patient-tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
+        <div class="flex flex-col md:flex-row gap-6 items-start">
+          <div class="w-24 h-24 rounded-2xl bg-gradient-to-br from-teal-700 to-emerald-500 text-white flex items-center justify-center shrink-0 shadow-lg">
+            <i data-lucide="award" class="w-12 h-12"></i>
+          </div>
+          <div class="space-y-2 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="cv-nurse-name" class="text-2xl font-extrabold text-slate-900">الممرض يحيى حسان نشاب</h2>
+              <span class="bg-teal-100 text-teal-800 text-xs font-bold px-3 py-1 rounded-full">خريج جامعة حلب</span>
+            </div>
+            <p id="cv-nurse-bio" class="text-sm text-slate-700 leading-relaxed"></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                <span class="text-slate-500 block">رقم التواصل المباشر:</span>
+                <strong id="cv-nurse-phone" class="text-slate-900 text-sm" dir="ltr">0938666608</strong>
+              </div>
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                <span class="text-slate-500 block">مكان التواجد والعيادة:</span>
+                <strong id="cv-clinic-address" class="text-slate-900 text-sm">مركز وعيادة الرضا — نبل، عبارة النعناع</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. NURSE APP VIEW ==================== -->
+    <section id="view-nurse" class="app-view hidden space-y-6">
+      <!-- Password Gate for Nurse Incoming Requests -->
+      <div id="nurse-auth-gate" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-md p-6 space-y-4">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center mx-auto">
+            <i data-lucide="lock" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-lg font-extrabold text-slate-900">دخول الممرض — الطلبات المسجلة والواردة</h2>
+          <p class="text-xs text-slate-500">أدخل كلمة المرور الخاصة لعرض الطلبات الواردة وإدارة الحالات</p>
+        </div>
+        <form id="nurse-login-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">كلمة المرور</label>
+            <input id="nurse-password-input" type="password" required placeholder="أدخل كلمة المرور"
+                   class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+          </div>
+          <button type="submit" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            فتح واجهة الممرض
+          </button>
+        </form>
+        <div class="pt-2 border-t border-slate-100 text-center">
+          <button type="button" id="btn-open-recovery-nurse" class="text-xs font-bold text-teal-700 hover:underline flex items-center justify-center gap-1 mx-auto">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>نسيت كلمة المرور؟ استرداد عبر كود التلجرام</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Unlocked Nurse Workspace -->
+      <div id="nurse-workspace" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex flex-wrap gap-2">
+            <button data-nurse-tab="incoming" class="nurse-tab-btn bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2">
+              <i data-lucide="inbox" class="w-4 h-4"></i>
+              <span>الطلبات الواردة</span>
+            </button>
+            <button data-nurse-tab="nurses-list" class="nurse-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2">
+              <i data-lucide="users" class="w-4 h-4"></i>
+              <span>الممرضون المتاحون</span>
+            </button>
+            <button data-nurse-tab="notifications" class="nurse-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span>إشعارات الممرض</span>
+              <span id="nurse-notif-count" class="bg-rose-600 text-white text-xs px-2 py-0.5 rounded-full hidden">0</span>
+            </button>
+          </div>
+          <button id="btn-lock-nurse" class="text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-xl flex items-center gap-1">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            <span>قفل الجلسة</span>
+          </button>
+        </div>
+
+        <!-- Nurse Tab: Incoming Requests -->
+        <div id="nurse-tab-incoming" class="nurse-tab-panel space-y-4">
+          <!-- Category Filter Bar -->
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-2">
+              <button data-order-filter="all" class="order-filter-btn bg-slate-900 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold">الكل</button>
+              <button data-order-filter="مستعجلة" class="order-filter-btn bg-rose-50 text-rose-700 border border-rose-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">طلبات مستعجلة</button>
+              <button data-order-filter="عادية" class="order-filter-btn bg-teal-50 text-teal-800 border border-teal-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">طلبات عادية</button>
+              <button data-order-filter="الجمعة" class="order-filter-btn bg-amber-50 text-amber-800 border border-amber-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">طلبات يوم الجمعة</button>
+            </div>
+            <span id="incoming-count-label" class="text-xs font-bold text-slate-500">0 طلبات</span>
+          </div>
+
+          <div id="nurse-incoming-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Nurse Tab: Available Nurses -->
+        <div id="nurse-tab-nurses-list" class="nurse-tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <h2 class="text-lg font-extrabold text-slate-900">قائمة الممرضين المتاحين</h2>
+          <div id="nurse-view-available-nurses" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Nurse Tab: Notifications -->
+        <div id="nurse-tab-notifications" class="nurse-tab-panel hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-lg font-extrabold text-slate-900">إشعارات الممرض</h2>
+            <button id="btn-clear-nurse-notifs" class="text-xs font-bold text-slate-500 hover:text-rose-600">تحديد الكل كمقروء</button>
+          </div>
+          <div id="nurse-notifs-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. ADMIN CONTROL PANEL VIEW ==================== -->
+    <section id="view-admin" class="app-view hidden space-y-6">
+      <div id="admin-auth-gate" class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 shadow-md p-6 space-y-4">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto">
+            <i data-lucide="shield-check" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-lg font-extrabold text-slate-900">لوحة التحكم الإدارية</h2>
+          <p class="text-xs text-slate-500">تعديل الإجراءات التمريضية، الممرضين، الملكية، وإشعارات التلجرام</p>
+        </div>
+        <form id="admin-login-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">كلمة المرور</label>
+            <input id="admin-password-input" type="password" required placeholder="أدخل كلمة المرور"
+                   class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+          </div>
+          <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition">
+            دخول لوحة التحكم
+          </button>
+        </form>
+        <div class="pt-2 border-t border-slate-100 text-center">
+          <button type="button" id="btn-open-recovery-admin" class="text-xs font-bold text-teal-700 hover:underline flex items-center justify-center gap-1 mx-auto">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span>استرداد كلمة المرور عبر التلجرام</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="admin-workspace" class="hidden space-y-6">
+        <!-- Stats Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <span class="text-xs text-slate-500 font-semibold">إجمالي الطلبات</span>
+            <p id="stat-total" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-rose-50 p-4 rounded-2xl border border-rose-200 shadow-sm">
+            <span class="text-xs text-rose-700 font-semibold">طلبات مستعجلة</span>
+            <p id="stat-urgent" class="text-2xl font-extrabold text-rose-700 mt-1">0</p>
+          </div>
+          <div class="bg-amber-50 p-4 rounded-2xl border border-amber-200 shadow-sm">
+            <span class="text-xs text-amber-800 font-semibold">طلبات مجانية (شهداء/جمعة)</span>
+            <p id="stat-free" class="text-2xl font-extrabold text-amber-800 mt-1">0</p>
+          </div>
+          <div class="bg-teal-50 p-4 rounded-2xl border border-teal-200 shadow-sm">
+            <span class="text-xs text-teal-800 font-semibold">الإجراءات المتاحة</span>
+            <p id="stat-procs" class="text-2xl font-extrabold text-teal-800 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Admin 3 Status Lights Control -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="traffic-cone" class="w-5 h-5 text-teal-700"></i>
+              <span>التحكم بأضواء حالة الممرض (لوحة التحكم وتطبيق المريض فقط)</span>
+            </h3>
+            <span id="admin-light-summary" class="text-xs font-bold text-emerald-700">الضوء الأخضر مفعّل</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button type="button" data-light="green" class="light-ctrl-btn text-right p-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 transition flex items-start gap-2.5">
+              <span class="w-4 h-4 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981] shrink-0 mt-0.5"></span>
+              <div class="text-xs">
+                <strong class="block text-emerald-900">الضوء الأخضر</strong>
+                <span class="text-emerald-800">الممرض متواجد لأي خدمة</span>
+              </div>
+            </button>
+            <button type="button" data-light="yellow" class="light-ctrl-btn text-right p-3 rounded-xl border border-slate-200 bg-white transition flex items-start gap-2.5">
+              <span class="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_10px_#fbbf24] shrink-0 mt-0.5"></span>
+              <div class="text-xs">
+                <strong class="block text-amber-900">الضوء الأصفر</strong>
+                <span class="text-amber-800">الممرض متواجد عند مريض وفور الانتهاء سيأتي إليك</span>
+              </div>
+            </button>
+            <button type="button" data-light="red" class="light-ctrl-btn text-right p-3 rounded-xl border border-slate-200 bg-white transition flex items-start gap-2.5">
+              <span class="w-4 h-4 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e] shrink-0 mt-0.5"></span>
+              <div class="text-xs">
+                <strong class="block text-rose-900">الضوء الأحمر</strong>
+                <span class="text-rose-800">الممرض غير متواجد يرجى إرسال الطلب وسيتم الرد في أقرب وقت</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Manage Nursing Procedures -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="syringe" class="w-5 h-5 text-teal-700"></i>
+              <span>إدارة الإجراءات التمريضية</span>
+            </h3>
+            <form id="admin-add-proc-form" class="flex flex-wrap gap-2">
+              <input id="new-proc-name" type="text" required placeholder="اسم الإجراء (مثلاً: تخطيط قلب)"
+                     class="flex-1 min-w-[160px] rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-teal-500" />
+              <select id="new-proc-icon" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="activity">نبض / فحص</option>
+                <option value="droplets">سيروم / محاليل</option>
+                <option value="bandage">تضميد / جروح</option>
+                <option value="syringe">حقن / إبر</option>
+                <option value="test-tube">تحاليل / سحب دم</option>
+                <option value="heart-pulse">رعاية / قلب</option>
+                <option value="siren">حالة إسعافية</option>
+              </select>
+              <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl text-xs font-bold">إضافة</button>
+            </form>
+            <div id="admin-procs-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+          </div>
+
+          <!-- Manage Available Nurses -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="users" class="w-5 h-5 text-teal-700"></i>
+              <span>إدارة الممرضين المتاحين</span>
+            </h3>
+            <form id="admin-add-nurse-form" class="flex flex-wrap gap-2">
+              <input id="new-nurse-name" type="text" required placeholder="اسم الممرض"
+                     class="flex-1 min-w-[140px] rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-teal-500" />
+              <input id="new-nurse-spec" type="text" required placeholder="التخصص / الشهادة"
+                     class="flex-1 min-w-[140px] rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-teal-500" />
+              <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl text-xs font-bold">إضافة ممرض</button>
+            </form>
+            <div id="admin-nurses-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+          </div>
+
+          <!-- Edit Ownership & Primary Nurse Info -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="file-signature" class="w-5 h-5 text-teal-700"></i>
+              <span>تعديل اسم الممرض ومعلومات الملكية</span>
+            </h3>
+            <form id="admin-ownership-form" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">اسم الممرض الرئيسي</label>
+                  <input id="own-nurse-name" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">رقم الهاتف والواتساب</label>
+                  <input id="own-phone" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">عنوان المركز والعيادة</label>
+                <input id="own-clinic" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">عبارة التصميم والملكية (تظهر في التذييل)</label>
+                <input id="own-footer" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">السيرة الذاتية</label>
+                <textarea id="own-bio" rows="3" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"></textarea>
+              </div>
+              <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-bold">حفظ التعديلات</button>
+            </form>
+          </div>
+
+          <!-- Telegram & Control Panel Notifications -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="send" class="w-5 h-5 text-sky-600"></i>
+              <span>إشعارات التلجرام ولوحة التحكم</span>
+            </h3>
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Telegram Bot Token</label>
+                <input id="tg-token-input" type="text" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-700" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">معرف المحادثة (Telegram Chat ID)</label>
+                <div class="flex gap-2">
+                  <input id="tg-chat-id-input" type="text" placeholder="أدخل Chat ID أو اضغط جلب تلقائي" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                  <button type="button" id="btn-fetch-tg-chatid" class="bg-sky-600 hover:bg-sky-700 text-white px-3 py-2 rounded-xl font-bold">جلب تلقائي</button>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">أرسل رسالة للبوت على تلجرام ثم اضغط "جلب تلقائي" لربط الإشعارات بحسابك.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="btn-save-tg" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl font-bold">حفظ إعدادات التلجرام</button>
+                <button type="button" id="btn-test-tg" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 px-4 py-2 rounded-xl font-bold">اختبار إرسال إشعار</button>
+              </div>
+            </div>
+            <div class="border-t border-slate-100 pt-3">
+              <h4 class="text-xs font-extrabold text-slate-800 mb-2">سجل إشعارات لوحة التحكم:</h4>
+              <div id="admin-notifs-log" class="space-y-1.5 max-h-36 overflow-y-auto text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. VERIFICATION CERTIFICATE VIEW ==================== -->
+    <section id="view-certificate" class="app-view hidden">
+      <div class="max-w-3xl mx-auto cert-border rounded-3xl p-6 sm:p-10 space-y-6 text-center">
+        <div class="flex justify-center">
+          <div class="w-20 h-20 rounded-full bg-teal-700 text-white flex items-center justify-center shadow-lg border-4 border-amber-300">
+            <i data-lucide="shield-check" class="w-10 h-10"></i>
+          </div>
+        </div>
+        <div class="space-y-1">
+          <p class="text-xs font-bold tracking-wider text-amber-700 uppercase">وثيقة اعتماد وتوثيق رسمية</p>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-teal-900">شهادة توثيق التطبيق الطبي والتمريضي</h2>
+        </div>
+        <p class="text-sm text-slate-700 leading-relaxed max-w-2xl mx-auto">
+          تشهد هذه الوثيقة بأن <strong>منصة الرضا للرعاية التمريضية المتقدمة</strong> تطبيق موثق ومعتمد لتقديم خدمات الرعاية التمريضية المنزلية والإسعافية بإشراف مباشر من:
+        </p>
+        <div class="bg-white/90 border border-teal-200 rounded-2xl p-5 max-w-xl mx-auto space-y-2 text-sm">
+          <p class="text-lg font-extrabold text-slate-900" id="cert-nurse-name">الممرض يحيى حسان نشاب</p>
+          <p class="text-teal-700 font-bold">خريج جامعة حلب — الرعاية التمريضية المتقدمة</p>
+          <p class="text-slate-600" id="cert-clinic">مركز وعيادة الرضا — نبل، عبارة النعناع</p>
+          <p class="text-slate-800 font-bold" dir="ltr" id="cert-phone">0938666608</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs max-w-2xl mx-auto pt-2">
+          <div class="bg-teal-50 p-3 rounded-xl border border-teal-100">
+            <span class="text-slate-500 block">رقم التوثيق</span>
+            <strong class="text-teal-900 font-mono">YN-ALEPPO-2026-0938</strong>
+          </div>
+          <div class="bg-teal-50 p-3 rounded-xl border border-teal-100">
+            <span class="text-slate-500 block">تاريخ الاعتماد</span>
+            <strong class="text-teal-900">2026 / 12 / 14</strong>
+          </div>
+          <div class="bg-teal-50 p-3 rounded-xl border border-teal-100">
+            <span class="text-slate-500 block">حالة التوثيق</span>
+            <strong class="text-emerald-700">نشط وموثق ✓</strong>
+          </div>
+        </div>
+        <div class="pt-4 no-print flex justify-center gap-3">
+          <button id="btn-print-cert" class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>طباعة / حفظ الشهادة PDF</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Password Recovery Modal (Telegram OTP) -->
+  <div id="recovery-modal" class="fixed inset-0 bg-slate-950/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">استرداد كلمة المرور عبر التلجرام</h3>
+        <button id="btn-close-recovery" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600">سيتم إرسال كود تحقق مكون من 6 أرقام إلى رقمك/حسابك المرتبط ببوت التلجرام.</p>
+      <button id="btn-send-tg-otp" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2">
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span>إرسال كود الاسترداد إلى التلجرام</span>
+      </button>
+      <div id="otp-verify-box" class="hidden space-y-3 pt-2 border-t border-slate-100">
+        <input id="otp-code-input" type="text" placeholder="أدخل الكود المكون من 6 أرقام" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-center font-mono tracking-widest" />
+        <button id="btn-verify-otp" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 rounded-xl text-xs">تأكيد الكود وفتح الجلسة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 mt-8 no-print">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <p id="footer-ownership" class="font-bold text-teal-800">تصميم وتطوير الموقع: الممرض يحيى حسان نشاب — خريج جامعة حلب</p>
+      <p>مركز وعيادة الرضا — نبل، عبارة النعناع | هاتف: <span dir="ltr" class="font-bold">0938666608</span></p>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'alrida_nursing_platform_v1';
+      const DEFAULT_STATE = {
+        password: 'nursyahya',
+        telegramToken: '9097536344:AAEm-vf6Oi8PW1NglyC7wCvvGAbdKQGT_pA',
+        telegramChatId: '@yahyanursbot',
+        ownership: {
+          nurseName: 'يحيى حسان نشاب',
+          phone: '0938666608',
+          clinic: 'مركز وعيادة الرضا — نبل، عبارة النعناع',
+          footerText: 'تصميم وتطوير الموقع: الممرض يحيى حسان نشاب — خريج جامعة حلب',
+          bio: 'ممرض مجاز خريج جامعة حلب — كلية التمريض، بخبرة سريرية وإسعافية واسعة في الرعاية التمريضية المنزلية، العناية بالجروح والحروق، تركيب السيرومات والقثاطر، ومتابعة الحالات الحرجة وكبار السن بأعلى معايير الدقة والأمان الطبي في مركز وعيادة الرضا بنبل.'
+        },
+        patientProfile: { name: '', phone: '' },
+        nurseLight: 'green',
+        procedures: [
+          { id: 'p1', name: 'قياس الضغط والسكري والعلامات الحيوية', icon: 'activity' },
+          { id: 'p2', name: 'تركيب سيروم وريدي وإعطاء محاليل', icon: 'droplets' },
+          { id: 'p3', name: 'تضميد جروح وحروق وغيار جراحي معقم', icon: 'bandage' },
+          { id: 'p4', name: 'حقن عضلي أو وريدي', icon: 'syringe' },
+          { id: 'p5', name: 'تركيب أو تبديل قثطرة بولية', icon: 'shield-plus' },
+          { id: 'p6', name: 'سحب عينات دم مخبرية في المنزل', icon: 'test-tube' },
+          { id: 'p7', name: 'رعاية كبار السن ومتابعة ما بعد العمليات', icon: 'heart-pulse' },
+          { id: 'p8', name: 'تدخل تمريضي إسعافي طارئ', icon: 'siren' }
+        ],
+        nurses: [
+          { id: 'n1', name: 'يحيى حسان نشاب', specialty: 'خريج جامعة حلب — ممرض رئيسي', available: true, phone: '0938666608' },
+          { id: 'n2', name: 'فريق التمريض المناوب — عيادة الرضا', specialty: 'رعاية منزلية وإسعافية', available: true, phone: '0938666608' }
+        ],
+        orders: [],
+        patientNotifications: [],
+        nurseNotifications: [],
+        adminNotifications: []
+      };
+
+      let state = loadState();
+      let currentOrderFilter = 'all';
+      let nurseUnlocked = false;
+      let adminUnlocked = false;
+      let generatedOtp = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+          const parsed = JSON.parse(raw);
+          return Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
+        } catch (e) {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+      }
+
+      const FIREBASE_DB_URL = 'https://yahyaapps-default-rtdb.firebaseio.com/alrida_state.json';
+      let cloudSyncActive = false;
+
+      function setCloudStatus(connected) {
+        cloudSyncActive = connected;
+        const pill = document.getElementById('cloud-sync-pill');
+        const dot = document.getElementById('cloud-sync-dot');
+        const txt = document.getElementById('cloud-sync-text');
+        if (!pill || !dot || !txt) return;
+        if (connected) {
+          pill.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+          txt.textContent = 'متزامن سحابياً لحظياً';
+        } else {
+          pill.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200';
+          dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          txt.textContent = 'وضع محلي (إعادة اتصال...)';
+        }
+      }
+
+      function buildCloudPayload() {
+        return {
+          password: state.password,
+          telegramToken: state.telegramToken,
+          telegramChatId: state.telegramChatId,
+          nurseLight: state.nurseLight,
+          ownership: state.ownership,
+          procedures: state.procedures,
+          nurses: state.nurses,
+          orders: state.orders,
+          patientNotifications: state.patientNotifications,
+          nurseNotifications: state.nurseNotifications,
+          adminNotifications: state.adminNotifications,
+          updatedAt: Date.now()
+        };
+      }
+
+      function applyCloudPayload(cloudData) {
+        if (!cloudData || typeof cloudData !== 'object') return;
+        const localProfile = state.patientProfile;
+        if (cloudData.password) state.password = cloudData.password;
+        if (cloudData.telegramToken) state.telegramToken = cloudData.telegramToken;
+        if (typeof cloudData.telegramChatId === 'string') state.telegramChatId = cloudData.telegramChatId;
+        if (cloudData.nurseLight) state.nurseLight = cloudData.nurseLight;
+        if (cloudData.ownership) state.ownership = cloudData.ownership;
+        if (Array.isArray(cloudData.procedures)) state.procedures = cloudData.procedures;
+        if (Array.isArray(cloudData.nurses)) state.nurses = cloudData.nurses;
+        state.orders = Array.isArray(cloudData.orders) ? cloudData.orders : [];
+        state.patientNotifications = Array.isArray(cloudData.patientNotifications) ? cloudData.patientNotifications : [];
+        state.nurseNotifications = Array.isArray(cloudData.nurseNotifications) ? cloudData.nurseNotifications : [];
+        state.adminNotifications = Array.isArray(cloudData.adminNotifications) ? cloudData.adminNotifications : [];
+        state.patientProfile = localProfile;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        renderAll();
+      }
+
+      async function pushCloudState() {
+        try {
+          const res = await fetch(FIREBASE_DB_URL, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildCloudPayload())
+          });
+          if (res.ok) setCloudStatus(true);
+        } catch (e) {
+          setCloudStatus(false);
+        }
+      }
+
+      function startCloudRealtimeSync() {
+        try {
+          const es = new EventSource(FIREBASE_DB_URL);
+          es.addEventListener('put', (ev) => {
+            setCloudStatus(true);
+            try {
+              const payload = JSON.parse(ev.data);
+              if (payload && payload.path === '/') {
+                if (payload.data === null) {
+                  pushCloudState();
+                } else {
+                  applyCloudPayload(payload.data);
+                }
+              }
+            } catch (err) {}
+          });
+          es.onerror = () => {
+            setCloudStatus(false);
+          };
+        } catch (e) {
+          setCloudStatus(false);
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) { /* ignore storage errors */ }
+        pushCloudState();
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          success: 'bg-emerald-700 text-white',
+          error: 'bg-rose-700 text-white',
+          info: 'bg-slate-900 text-white',
+          warning: 'bg-amber-600 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-bold pointer-events-auto transition-all`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+
+      // Check Syria Local Time (Asia/Damascus) for Friday >= 12:00 PM
+      function getSyriaTimeParts() {
+        const now = new Date();
+        try {
+          const fmt = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Damascus',
+            weekday: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+          });
+          const parts = fmt.formatToParts(now);
+          const map = {};
+          parts.forEach(p => { map[p.type] = p.value; });
+          const hour = parseInt(map.hour, 10) % 24;
+          return {
+            weekday: map.weekday,
+            hour,
+            minute: map.minute,
+            second: map.second,
+            isFridayFreeActive: map.weekday === 'Fri' && hour >= 12
+          };
+        } catch (e) {
+          const h = now.getHours();
+          const d = now.getDay();
+          return {
+            weekday: d === 5 ? 'Fri' : 'Other',
+            hour: h,
+            minute: String(now.getMinutes()).padStart(2, '0'),
+            second: String(now.getSeconds()).padStart(2, '0'),
+            isFridayFreeActive: d === 5 && h >= 12
+          };
+        }
+      }
+
+      function updateClockAndFridayRule() {
+        const t = getSyriaTimeParts();
+        const clockEl = document.getElementById('syria-clock');
+        const dayAr = { Sun: 'الأحد', Mon: 'الإثنين', Tue: 'الثلاثاء', Wed: 'الأربعاء', Thu: 'الخميس', Fri: 'الجمعة', Sat: 'السبت' }[t.weekday] || '';
+        if (clockEl) clockEl.textContent = `${dayAr} ${String(t.hour).padStart(2, '0')}:${t.minute}:${t.second}`;
+
+        const fridayCb = document.getElementById('req-friday-free');
+        const lockBadge = document.getElementById('friday-lock-badge');
+        const banner = document.getElementById('friday-status-banner');
+        const bannerText = document.getElementById('friday-banner-text');
+
+        if (t.isFridayFreeActive) {
+          fridayCb.disabled = false;
+          lockBadge.textContent = '(مفعّل الآن — مجاني بالكامل)';
+          lockBadge.className = 'text-[11px] font-bold text-emerald-700 mr-1';
+          banner.className = 'bg-emerald-50 border border-emerald-300 rounded-xl p-3 flex items-start gap-2.5';
+          bannerText.textContent = 'اليوم الجمعة بعد الساعة 12:00 مساءً — الزيارات مجانية بالكامل!';
+        } else {
+          fridayCb.checked = false;
+          fridayCb.disabled = true;
+          lockBadge.textContent = '(مغلق — يتفعل الجمعة 12:00 مساءً)';
+          lockBadge.className = 'text-[11px] font-semibold text-rose-600 mr-1';
+          banner.className = 'bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5';
+          bannerText.textContent = 'تتفعل تلقائياً يوم الجمعة الساعة 12:00 مساءً بتوقيت المنطقة.';
+        }
+        updateCostPreview();
+      }
+
+      function updateCostPreview() {
+        const isMartyr = document.getElementById('req-martyr-orphan').checked;
+        const isFriday = document.getElementById('req-friday-free').checked;
+        const costEl = document.getElementById('req-cost-preview');
+
+        if (isMartyr || isFriday) {
+          costEl.textContent = 'معفاة — مجانية بالكامل';
+          costEl.className = 'font-extrabold text-emerald-700 mr-1';
+        } else {
+          costEl.textContent = 'خدمة تمريضية معتمدة';
+          costEl.className = 'font-extrabold text-teal-800 mr-1';
+        }
+      }
+
+      const LIGHT_CONFIG = {
+        green: {
+          label: 'الضوء الأخضر مفعّل',
+          text: 'الممرض متواجد لأي خدمة',
+          pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          dotClass: 'bg-emerald-500 animate-pulse',
+          activeBtn: 'border-2 border-emerald-500 bg-emerald-50'
+        },
+        yellow: {
+          label: 'الضوء الأصفر مفعّل',
+          text: 'الممرض متواجد عند مريض وفور الانتهاء سيأتي إليك',
+          pillClass: 'bg-amber-50 text-amber-800 border-amber-300',
+          dotClass: 'bg-amber-400 animate-pulse',
+          activeBtn: 'border-2 border-amber-500 bg-amber-50'
+        },
+        red: {
+          label: 'الضوء الأحمر مفعّل',
+          text: 'الممرض غير متواجد يرجى إرسال الطلب وسيتم الرد في أقرب وقت',
+          pillClass: 'bg-rose-50 text-rose-700 border-rose-200',
+          dotClass: 'bg-rose-500',
+          activeBtn: 'border-2 border-rose-500 bg-rose-50'
+        }
+      };
+
+      function renderLights() {
+        const current = state.nurseLight || 'green';
+        const cfg = LIGHT_CONFIG[current] || LIGHT_CONFIG.green;
+        document.getElementById('nurse-live-pill').className = `${cfg.pillClass} border text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5`;
+        document.getElementById('nurse-live-dot').className = `w-2.5 h-2.5 rounded-full ${cfg.dotClass}`;
+        document.getElementById('nurse-live-text').textContent = cfg.text;
+        document.getElementById('light-active-summary').textContent = cfg.label;
+        const adminLightSum = document.getElementById('admin-light-summary');
+        if (adminLightSum) adminLightSum.textContent = cfg.label;
+
+        document.querySelectorAll('.light-ctrl-btn').forEach(btn => {
+          const k = btn.dataset.light;
+          if (k === current) {
+            btn.className = `light-ctrl-btn text-right p-3 rounded-xl ${LIGHT_CONFIG[k].activeBtn} transition flex items-start gap-2.5 shadow-sm`;
+          } else {
+            btn.className = 'light-ctrl-btn text-right p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition flex items-start gap-2.5 opacity-80';
+          }
+        });
+      }
+
+      async function sendTelegramMessage(text) {
+        const token = state.telegramToken;
+        const chatId = state.telegramChatId;
+        if (!token || !chatId) return { ok: false, reason: 'no_chat_id' };
+        try {
+          const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' })
+          });
+          return await res.json();
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
+      function pushNotification(target, title, body) {
+        const entry = {
+          id: 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          title,
+          body,
+          time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }),
+          read: false
+        };
+        if (target === 'patient') state.patientNotifications.unshift(entry);
+        if (target === 'nurse') state.nurseNotifications.unshift(entry);
+        if (target === 'admin') state.adminNotifications.unshift(entry);
+      }
+
+      // Render Functions
+      function renderOwnership() {
+        const o = state.ownership;
+        document.getElementById('brand-subtitle').textContent = o.clinic;
+        document.getElementById('sidebar-nurse-name').textContent = o.nurseName;
+        document.getElementById('sidebar-clinic-loc').querySelector('span').textContent = o.clinic;
+        document.getElementById('sidebar-nurse-phone').querySelector('span').textContent = o.phone;
+        document.getElementById('cv-nurse-name').textContent = 'الممرض ' + o.nurseName;
+        document.getElementById('cv-nurse-bio').textContent = o.bio;
+        document.getElementById('cv-nurse-phone').textContent = o.phone;
+        document.getElementById('cv-clinic-address').textContent = o.clinic;
+        document.getElementById('cert-nurse-name').textContent = 'الممرض ' + o.nurseName;
+        document.getElementById('cert-clinic').textContent = o.clinic;
+        document.getElementById('cert-phone').textContent = o.phone;
+        document.getElementById('footer-ownership').textContent = o.footerText;
+
+        const cleanPhone = o.phone.replace(/^0/, '963');
+        const waUrl = `https://wa.me/${cleanPhone}`;
+        document.getElementById('header-whatsapp-btn').href = waUrl;
+        document.getElementById('sidebar-whatsapp-link').href = waUrl;
+
+        // Admin fields
+        document.getElementById('own-nurse-name').value = o.nurseName;
+        document.getElementById('own-phone').value = o.phone;
+        document.getElementById('own-clinic').value = o.clinic;
+        document.getElementById('own-footer').value = o.footerText;
+        document.getElementById('own-bio').value = o.bio;
+        document.getElementById('tg-token-input').value = state.telegramToken;
+        document.getElementById('tg-chat-id-input').value = state.telegramChatId || '';
+      }
+
+      function renderPatientProfile() {
+        const p = state.patientProfile;
+        const pill = document.getElementById('patient-saved-pill');
+        if (p.name && p.phone) {
+          document.getElementById('req-patient-name').value = p.name;
+          document.getElementById('req-patient-phone').value = p.phone;
+          const uq = document.getElementById('urgent-quick-phone');
+          if (uq && !uq.value) uq.value = p.phone;
+          document.getElementById('patient-saved-label').textContent = `مسجل: ${p.name} (${p.phone})`;
+          pill.classList.remove('hidden');
+        } else {
+          pill.classList.add('hidden');
+        }
+      }
+
+      function renderProcedures() {
+        const procInput = document.getElementById('req-procedure');
+        const prevVal = procInput.value;
+        const selectedId = (prevVal && state.procedures.some(p => p.id === prevVal))
+          ? prevVal
+          : (state.procedures[0] && state.procedures[0].id) || '';
+        procInput.value = selectedId;
+
+        const grid = document.getElementById('patient-procedures-grid');
+        grid.innerHTML = state.procedures.map(p => {
+          const isSelected = p.id === selectedId;
+          return `
+            <button type="button" data-select-proc="${p.id}"
+                    class="proc-card text-right p-3 rounded-xl border ${isSelected ? 'border-teal-600 bg-teal-50 ring-2 ring-teal-500/20' : 'border-slate-200 bg-slate-50/70 hover:bg-teal-50/40'} transition flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg ${isSelected ? 'bg-teal-700 text-white' : 'bg-white text-teal-700 border border-teal-100'} flex items-center justify-center shrink-0">
+                <i data-lucide="${p.icon || 'stethoscope'}" class="w-4 h-4"></i>
+              </div>
+              <span class="text-xs font-bold text-slate-900 leading-snug">${p.name}</span>
+            </button>
+          `;
+        }).join('');
+        updateCostPreview();
+
+        const adminList = document.getElementById('admin-procs-list');
+        adminList.innerHTML = state.procedures.map(p => `
+          <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+            <div class="flex items-center gap-2">
+              <i data-lucide="${p.icon || 'stethoscope'}" class="w-4 h-4 text-teal-700"></i>
+              <strong class="text-slate-900">${p.name}</strong>
+            </div>
+            <button data-del-proc="${p.id}" class="text-rose-600 hover:text-rose-800 font-bold">حذف</button>
+          </div>
+        `).join('');
+        document.getElementById('stat-procs').textContent = state.procedures.length;
+      }
+
+      function renderNurses() {
+        const select = document.getElementById('req-nurse-select');
+        const available = state.nurses.filter(n => n.available);
+        select.innerHTML = available.map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+
+        const miniHtml = state.nurses.map(n => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl border ${n.available ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50'} text-xs">
+            <div>
+              <p class="font-bold text-slate-900">${n.name}</p>
+              <p class="text-[11px] text-slate-500">${n.specialty}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${n.available ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+              ${n.available ? 'متاح' : 'مشغول'}
+            </span>
+          </div>
+        `).join('');
+        document.getElementById('patient-available-nurses').innerHTML = miniHtml;
+        document.getElementById('nurse-view-available-nurses').innerHTML = miniHtml;
+
+        document.getElementById('admin-nurses-list').innerHTML = state.nurses.map(n => `
+          <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+            <div>
+              <strong class="text-slate-900">${n.name}</strong>
+              <span class="text-slate-500 mr-1">— ${n.specialty}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button data-toggle-nurse="${n.id}" class="px-2 py-1 rounded-lg font-bold ${n.available ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">
+                ${n.available ? 'متاح' : 'غير متاح'}
+              </button>
+              <button data-del-nurse="${n.id}" class="text-rose-600 font-bold">حذف</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function statusBadge(status) {
+        const map = {
+          'قيد الانتظار': 'bg-slate-100 text-slate-700 border-slate-300',
+          'تم القبول': 'bg-emerald-100 text-emerald-800 border-emerald-300',
+          'الممرض في الطريق إليك': 'bg-sky-100 text-sky-800 border-sky-300',
+          'مرفوض': 'bg-rose-100 text-rose-800 border-rose-300'
+        };
+        return `<span class="px-2.5 py-1 rounded-full text-xs font-extrabold border ${map[status] || map['قيد الانتظار']}">${status}</span>`;
+      }
+
+      function renderOrders() {
+        // Patient Orders
+        document.getElementById('patient-orders-count').textContent = state.orders.length;
+        const pList = document.getElementById('patient-orders-list');
+        if (!state.orders.length) {
+          pList.innerHTML = '<p class="text-sm text-slate-500 text-center py-8">لم تقم بإرسال أي طلبات بعد.</p>';
+        } else {
+          pList.innerHTML = state.orders.map(o => `
+            <div class="border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
+              <div class="space-y-1 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <strong class="text-sm text-slate-900">${o.procedureName}</strong>
+                  <span class="px-2 py-0.5 rounded-full font-bold ${o.priority === 'مستعجلة' ? 'bg-rose-100 text-rose-700' : 'bg-teal-100 text-teal-800'}">${o.priority}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">زيارة ${o.visitTime}</span>
+                  ${o.isMartyrOrphan ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">عوائل الشهداء والأيتام (مجاني)</span>' : ''}
+                  ${o.isFridayFree ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">مجانية الجمعة</span>' : ''}
+                </div>
+                <p class="text-slate-600">الموقع: ${o.location} | الممرض: ${o.nurseName}</p>
+                <p class="text-slate-400">${o.createdAt}</p>
+              </div>
+              <div class="shrink-0">${statusBadge(o.status)}</div>
+            </div>
+          `).join('');
+        }
+
+        // Nurse Incoming Orders
+        const pendingCount = state.orders.filter(o => o.status === 'قيد الانتظار').length;
+        const nurseBadge = document.getElementById('nurse-badge-count');
+        if (pendingCount > 0) {
+          nurseBadge.textContent = pendingCount;
+          nurseBadge.classList.remove('hidden');
+        } else {
+          nurseBadge.classList.add('hidden');
+        }
+
+        const filtered = state.orders.filter(o => {
+          if (currentOrderFilter === 'all') return true;
+          if (currentOrderFilter === 'مستعجلة') return o.priority === 'مستعجلة';
+          if (currentOrderFilter === 'عادية') return o.priority === 'عادية';
+          if (currentOrderFilter === 'الجمعة') return o.isFridayFree || o.isFridayDay;
+          return true;
+        });
+
+        document.getElementById('incoming-count-label').textContent = `${filtered.length} طلب`;
+        const nList = document.getElementById('nurse-incoming-list');
+        if (!filtered.length) {
+          nList.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">لا توجد طلبات مطابقة لهذا التصنيف حالياً.</div>';
+        } else {
+          nList.innerHTML = filtered.map(o => `
+            <div class="bg-white border ${o.priority === 'مستعجلة' ? 'border-rose-300' : 'border-slate-200'} rounded-2xl p-4 shadow-sm space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="font-extrabold text-slate-900 text-sm">${o.patientName} <span class="text-xs font-normal text-slate-500" dir="ltr">(${o.patientPhone})</span></h4>
+                  <p class="text-xs font-bold text-teal-700 mt-0.5">${o.procedureName}</p>
+                </div>
+                ${statusBadge(o.status)}
+              </div>
+              <div class="text-xs text-slate-600 space-y-1 bg-slate-50 p-2.5 rounded-xl">
+                <p><strong>الموقع:</strong> ${o.location}</p>
+                <p><strong>التصنيف:</strong> ${o.priority} | <strong>الزيارة:</strong> ${o.visitTime}${o.isMartyrOrphan ? ' | <strong>عوائل الشهداء والأيتام (مجاني)</strong>' : ''}${o.isFridayFree ? ' | <strong>مجانية الجمعة</strong>' : ''}</p>
+                ${o.notes ? `<p><strong>ملاحظات:</strong> ${o.notes}</p>` : ''}
+              </div>
+              <div class="grid grid-cols-3 gap-2 pt-1">
+                <button data-order-action="تم القبول" data-order-id="${o.id}"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-xl text-xs font-bold transition">
+                  قبول
+                </button>
+                <button data-order-action="الممرض في الطريق إليك" data-order-id="${o.id}"
+                        class="bg-sky-600 hover:bg-sky-700 text-white py-2 rounded-xl text-xs font-bold transition">
+                  في الطريق إليك
+                </button>
+                <button data-order-action="مرفوض" data-order-id="${o.id}"
+                        class="bg-rose-600 hover:bg-rose-700 text-white py-2 rounded-xl text-xs font-bold transition">
+                  رفض
+                </button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Stats
+        document.getElementById('stat-total').textContent = state.orders.length;
+        document.getElementById('stat-urgent').textContent = state.orders.filter(o => o.priority === 'مستعجلة').length;
+        document.getElementById('stat-free').textContent = state.orders.filter(o => o.isMartyrOrphan || o.isFridayFree).length;
+      }
+
+      function renderNotifications() {
+        const pUnread = state.patientNotifications.filter(n => !n.read).length;
+        const pBadge = document.getElementById('patient-notif-count');
+        pBadge.textContent = pUnread;
+        pBadge.classList.toggle('hidden', pUnread === 0);
+
+        const nUnread = state.nurseNotifications.filter(n => !n.read).length;
+        const nBadge = document.getElementById('nurse-notif-count');
+        nBadge.textContent = nUnread;
+        nBadge.classList.toggle('hidden', nUnread === 0);
+
+        const renderList = (arr) => arr.length ? arr.map(n => `
+          <div class="p-3 rounded-xl border ${n.read ? 'bg-slate-50 border-slate-200' : 'bg-teal-50 border-teal-200'} text-xs flex justify-between gap-2">
+            <div>
+              <strong class="text-slate-900 block">${n.title}</strong>
+              <span class="text-slate-600">${n.body}</span>
+            </div>
+            <span class="text-[11px] text-slate-400 shrink-0">${n.time}</span>
+          </div>
+        `).join('') : '<p class="text-xs text-slate-500 text-center py-6">لا توجد إشعارات حالياً.</p>';
+
+        document.getElementById('patient-notifs-list').innerHTML = renderList(state.patientNotifications);
+        document.getElementById('nurse-notifs-list').innerHTML = renderList(state.nurseNotifications);
+        document.getElementById('admin-notifs-log').innerHTML = renderList(state.adminNotifications);
+      }
+
+      function renderAll() {
+        renderOwnership();
+        renderLights();
+        renderPatientProfile();
+        renderProcedures();
+        renderNurses();
+        renderOrders();
+        renderNotifications();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Navigation Listeners
+      document.querySelectorAll('.app-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.appView;
+          document.querySelectorAll('.app-view').forEach(v => v.classList.add('hidden'));
+          document.getElementById('view-' + target).classList.remove('hidden');
+          document.querySelectorAll('.app-nav-btn').forEach(b => {
+            b.classList.remove('tab-active');
+            if (b.dataset.appView !== 'certificate') b.classList.add('text-slate-700');
+          });
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-slate-700');
+        });
+      });
+
+      document.querySelectorAll('.patient-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.patientTab;
+          document.querySelectorAll('.patient-tab-panel').forEach(p => p.classList.add('hidden'));
+          document.getElementById('patient-tab-' + tab).classList.remove('hidden');
+          document.querySelectorAll('.patient-tab-btn').forEach(b => {
+            b.className = 'patient-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition';
+          });
+          btn.className = 'patient-tab-btn bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition';
+        });
+      });
+
+      document.getElementById('btn-go-nurse-cv').addEventListener('click', () => {
+        document.querySelector('[data-patient-tab="nurse-profile"]').click();
+      });
+
+      document.querySelectorAll('.nurse-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.nurseTab;
+          document.querySelectorAll('.nurse-tab-panel').forEach(p => p.classList.add('hidden'));
+          document.getElementById('nurse-tab-' + tab).classList.remove('hidden');
+          document.querySelectorAll('.nurse-tab-btn').forEach(b => {
+            b.className = 'nurse-tab-btn bg-slate-100 text-slate-700 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2';
+          });
+          btn.className = 'nurse-tab-btn bg-teal-700 text-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2';
+        });
+      });
+
+      // Interactive Map Pin Picker (Leaflet + ArcGIS)
+      let mapInstance = null;
+      let mapMarker = null;
+      let selectedCoords = { lat: 36.375567, lng: 36.991712 };
+
+      function applyPinCoords(lat, lng, updateInputText) {
+        selectedCoords = { lat, lng };
+        const latStr = lat.toFixed(5);
+        const lngStr = lng.toFixed(5);
+        document.getElementById('map-pin-coords').textContent = `${latStr}, ${lngStr}`;
+        const note = document.getElementById('gps-coords-note');
+        note.textContent = `الموقع المحدد بالدبوس: ${latStr}, ${lngStr}`;
+        note.classList.remove('hidden');
+        const locInput = document.getElementById('req-patient-location');
+        if (updateInputText || !locInput.value.trim() || locInput.value.startsWith('نبل — إحداثيات')) {
+          locInput.value = `نبل — إحداثيات (${latStr}, ${lngStr})`;
+        }
+      }
+
+      function initMapPicker() {
+        if (mapInstance || typeof L === 'undefined') return;
+        mapInstance = L.map('patient-map-container').setView([selectedCoords.lat, selectedCoords.lng], 14);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19
+        }).addTo(mapInstance);
+        mapMarker = L.marker([selectedCoords.lat, selectedCoords.lng], { draggable: true }).addTo(mapInstance);
+        mapMarker.on('dragend', () => {
+          const pos = mapMarker.getLatLng();
+          applyPinCoords(pos.lat, pos.lng, true);
+        });
+        mapInstance.on('click', (ev) => {
+          mapMarker.setLatLng(ev.latlng);
+          applyPinCoords(ev.latlng.lat, ev.latlng.lng, true);
+        });
+      }
+
+      document.getElementById('btn-toggle-map').addEventListener('click', () => {
+        const wrap = document.getElementById('map-picker-wrapper');
+        wrap.classList.toggle('hidden');
+        if (!wrap.classList.contains('hidden')) {
+          initMapPicker();
+          setTimeout(() => { if (mapInstance) mapInstance.invalidateSize(); }, 150);
+        }
+      });
+
+      // GPS Detection
+      document.getElementById('btn-detect-gps').addEventListener('click', () => {
+        const note = document.getElementById('gps-coords-note');
+        const locInput = document.getElementById('req-patient-location');
+        if (!navigator.geolocation) {
+          showToast('المتصفح لا يدعم تحديد الموقع التلقائي، يرجى كتابته يدوياً.', 'warning');
+          return;
+        }
+        showToast('جاري تحديد موقعك الجغرافي...', 'info');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude.toFixed(5);
+            const lng = pos.coords.longitude.toFixed(5);
+            applyPinCoords(pos.coords.latitude, pos.coords.longitude, false);
+            if (mapMarker && mapInstance) {
+              mapMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]);
+              mapInstance.setView([pos.coords.latitude, pos.coords.longitude], 15);
+            }
+            showToast('تم تحديد موقعك بنجاح', 'success');
+          },
+          () => showToast('تعذر الوصول للموقع، يرجى كتابة العنوان يدوياً.', 'warning')
+        );
+      });
+
+      // Cost Preview triggers
+      document.getElementById('req-procedure').addEventListener('change', updateCostPreview);
+      document.getElementById('req-martyr-orphan').addEventListener('change', updateCostPreview);
+      document.getElementById('req-friday-free').addEventListener('change', updateCostPreview);
+
+      document.getElementById('btn-edit-patient-profile').addEventListener('click', () => {
+        document.getElementById('req-patient-name').focus();
+      });
+
+      // Urgent Quick Request (Phone Only - Instant Send)
+      document.getElementById('urgent-quick-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const phone = document.getElementById('urgent-quick-phone').value.trim();
+        if (!phone) return;
+        const t = getSyriaTimeParts();
+        const visitTime = (t.hour >= 19 || t.hour < 6) ? 'ليلية' : 'نهارية';
+        const patientName = state.patientProfile.name || 'حالة مستعجلة';
+        state.patientProfile = { name: state.patientProfile.name || '', phone };
+
+        const order = {
+          id: 'ord_urg_' + Date.now(),
+          patientName,
+          patientPhone: phone,
+          location: 'طلب مستعجل سريع — التنسيق عبر الهاتف',
+          procedureName: 'طلب حالة مستعجلة فوري',
+          priority: 'مستعجلة',
+          visitTime,
+          nurseName: state.ownership.nurseName,
+          isMartyrOrphan: false,
+          isFridayFree: false,
+          isFridayDay: t.weekday === 'Fri',
+          notes: 'تم الإرسال عبر نموذج الطوارئ السريع برقم الهاتف فقط',
+          cost: 'حالة مستعجلة',
+          status: 'قيد الانتظار',
+          createdAt: new Date().toLocaleString('ar-SY')
+        };
+
+        state.orders.unshift(order);
+        pushNotification('nurse', '🚨 طلب مستعجل فوري!', `رقم الهاتف: ${phone} — يرجى التواصل فوراً`);
+        pushNotification('admin', '🚨 إشعار طوارئ عاجل', `طلب مستعجل فوري من الرقم: ${phone}`);
+        pushNotification('patient', 'تم إرسال طلبك المستعجل فوراً', `سيتم التواصل معك على الرقم ${phone} في أقرب وقت.`);
+        saveState();
+        renderAll();
+
+        await sendTelegramMessage(`🚨 <b>طلب حالة مستعجلة فوري!</b>\n📞 رقم الهاتف: ${phone}\n🕒 الزيارة: ${visitTime}`);
+        showToast('تم إرسال الطلب المستعجل فوراً!', 'success');
+      });
+
+      // Submit Patient Request
+      document.getElementById('patient-request-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('req-patient-name').value.trim();
+        const phone = document.getElementById('req-patient-phone').value.trim();
+        const location = document.getElementById('req-patient-location').value.trim();
+        const procId = document.getElementById('req-procedure').value;
+        const proc = state.procedures.find(p => p.id === procId);
+        const priority = document.querySelector('input[name="priority"]:checked').value;
+        const visitTime = document.querySelector('input[name="visitTime"]:checked').value;
+        const nurseName = document.getElementById('req-nurse-select').value || state.ownership.nurseName;
+        const isMartyrOrphan = document.getElementById('req-martyr-orphan').checked;
+        const isFridayFree = document.getElementById('req-friday-free').checked;
+        const notes = document.getElementById('req-notes').value.trim();
+        const t = getSyriaTimeParts();
+
+        state.patientProfile = { name, phone };
+        const cost = (isMartyrOrphan || isFridayFree) ? 'مجاني بالكامل' : 'خدمة معتمدة';
+
+        const order = {
+          id: 'ord_' + Date.now(),
+          patientName: name,
+          patientPhone: phone,
+          location,
+          procedureName: proc ? proc.name : 'إجراء تمريضي',
+          priority,
+          visitTime,
+          nurseName,
+          isMartyrOrphan,
+          isFridayFree,
+          isFridayDay: t.weekday === 'Fri',
+          notes,
+          cost,
+          status: 'قيد الانتظار',
+          createdAt: new Date().toLocaleString('ar-SY')
+        };
+
+        state.orders.unshift(order);
+        pushNotification('nurse', `طلب جديد (${priority})`, `${name} — ${order.procedureName} في ${location}`);
+        pushNotification('admin', `طلب وارد إلى لوحة التحكم`, `المريض: ${name} | الحالة: ${order.procedureName} (${priority})`);
+        pushNotification('patient', 'تم إرسال طلبك بنجاح', `طلبك (${order.procedureName}) قيد المراجعة من الممرض ${nurseName}.`);
+        saveState();
+        renderAll();
+
+        const tgText = `🏥 <b>طلب تمريضي جديد (${priority})</b>\n👤 المريض: ${name}\n📞 الهاتف: ${phone}\n📍 الموقع: ${location}\n💉 الحالة: ${order.procedureName}\n🕒 الزيارة: ${visitTime}`;
+        await sendTelegramMessage(tgText);
+
+        showToast('تم إرسال طلبك وإشعار الممرض ولوحة التحكم بنجاح!', 'success');
+        document.getElementById('req-notes').value = '';
+        document.querySelector('[data-patient-tab="my-orders"]').click();
+      });
+
+      // WhatsApp Request Button
+      document.getElementById('btn-send-whatsapp-request').addEventListener('click', () => {
+        const name = document.getElementById('req-patient-name').value.trim() || 'مريض';
+        const loc = document.getElementById('req-patient-location').value.trim() || 'نبل';
+        const procId = document.getElementById('req-procedure').value;
+        const proc = state.procedures.find(p => p.id === procId);
+        const priority = document.querySelector('input[name="priority"]:checked').value;
+        const visitTime = document.querySelector('input[name="visitTime"]:checked').value;
+        const cleanPhone = state.ownership.phone.replace(/^0/, '963');
+        const msg = encodeURIComponent(`السلام عليكم، أطلب خدمة تمريضية:\nالاسم: ${name}\nالموقع: ${loc}\nالحالة: ${proc ? proc.name : ''}\nالتصنيف: ${priority}\nالزيارة: ${visitTime}`);
+        window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank', 'noopener');
+      });
+
+      // Nurse Login
+      document.getElementById('nurse-login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pwd = document.getElementById('nurse-password-input').value;
+        if (pwd === state.password) {
+          nurseUnlocked = true;
+          document.getElementById('nurse-auth-gate').classList.add('hidden');
+          document.getElementById('nurse-workspace').classList.remove('hidden');
+          showToast('تم فتح واجهة الممرض بنجاح', 'success');
+        } else {
+          showToast('كلمة المرور غير صحيحة', 'error');
+        }
+      });
+
+      document.getElementById('btn-lock-nurse').addEventListener('click', () => {
+        nurseUnlocked = false;
+        document.getElementById('nurse-password-input').value = '';
+        document.getElementById('nurse-auth-gate').classList.remove('hidden');
+        document.getElementById('nurse-workspace').classList.add('hidden');
+      });
+
+      // Admin Login
+      document.getElementById('admin-login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pwd = document.getElementById('admin-password-input').value;
+        if (pwd === state.password) {
+          adminUnlocked = true;
+          document.getElementById('admin-auth-gate').classList.add('hidden');
+          document.getElementById('admin-workspace').classList.remove('hidden');
+          showToast('تم الدخول إلى لوحة التحكم', 'success');
+        } else {
+          showToast('كلمة المرور غير صحيحة', 'error');
+        }
+      });
+
+      // Order Filter Buttons
+      document.querySelectorAll('.order-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentOrderFilter = btn.dataset.orderFilter;
+          document.querySelectorAll('.order-filter-btn').forEach(b => b.classList.remove('ring-2', 'ring-slate-900'));
+          btn.classList.add('ring-2', 'ring-slate-900');
+          renderOrders();
+        });
+      });
+
+      // Order Status Actions (Accept, On the way, Reject)
+      document.getElementById('nurse-incoming-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-order-action]');
+        if (!btn) return;
+        const orderId = btn.dataset.orderId;
+        const action = btn.dataset.orderAction;
+        const order = state.orders.find(o => o.id === orderId);
+        if (!order) return;
+
+        order.status = action;
+        pushNotification('patient', `تحديث حالة الطلب: ${action}`, `قام الممرض ${state.ownership.nurseName} بتحديث حالة طلبك (${order.procedureName}) إلى: ${action}.`);
+        pushNotification('admin', `تحديث حالة طلب`, `الطلب الخاص بـ ${order.patientName} أصبح: ${action}`);
+        saveState();
+        renderAll();
+        showToast(`تم تحديث حالة الطلب إلى: ${action} وإعلام المريض`, 'success');
+        await sendTelegramMessage(`🔔 تحديث حالة طلب\nالمريض: ${order.patientName}\nالحالة الجديدة: <b>${action}</b>`);
+      });
+
+      // Clear Notifications
+      document.getElementById('btn-clear-patient-notifs').addEventListener('click', () => {
+        state.patientNotifications.forEach(n => n.read = true);
+        saveState(); renderNotifications();
+      });
+      document.getElementById('btn-clear-nurse-notifs').addEventListener('click', () => {
+        state.nurseNotifications.forEach(n => n.read = true);
+        saveState(); renderNotifications();
+      });
+
+      // Admin: Add/Delete Procedures
+      document.getElementById('admin-add-proc-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('new-proc-name').value.trim();
+        const icon = document.getElementById('new-proc-icon').value || 'stethoscope';
+        state.procedures.push({ id: 'p_' + Date.now(), name, icon });
+        document.getElementById('new-proc-name').value = '';
+        saveState(); renderAll();
+        showToast('تمت إضافة الإجراء التمريضي', 'success');
+      });
+
+      // Lights are read-only in Patient App (controlled from Control Panel only)
+      document.querySelectorAll('#patient-tab-request .light-ctrl-btn').forEach(btn => {
+        btn.setAttribute('disabled', 'disabled');
+        btn.classList.add('cursor-default');
+      });
+
+      // Clicking procedure card selects it in the form
+      document.getElementById('patient-procedures-grid').addEventListener('click', (e) => {
+        const card = e.target.closest('[data-select-proc]');
+        if (!card) return;
+        document.getElementById('req-procedure').value = card.dataset.selectProc;
+        renderProcedures();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById('req-procedure').addEventListener('change', () => {
+        renderProcedures();
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById('admin-procs-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del-proc]');
+        if (!btn) return;
+        state.procedures = state.procedures.filter(p => p.id !== btn.dataset.delProc);
+        saveState(); renderAll();
+      });
+
+      // Admin: Add/Toggle/Delete Nurses
+      document.getElementById('admin-add-nurse-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('new-nurse-name').value.trim();
+        const specialty = document.getElementById('new-nurse-spec').value.trim();
+        state.nurses.push({ id: 'n_' + Date.now(), name, specialty, available: true, phone: state.ownership.phone });
+        document.getElementById('new-nurse-name').value = '';
+        document.getElementById('new-nurse-spec').value = '';
+        saveState(); renderAll();
+        showToast('تمت إضافة الممرض للقائمة', 'success');
+      });
+
+      document.getElementById('admin-nurses-list').addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-toggle-nurse]');
+        if (toggleBtn) {
+          const n = state.nurses.find(x => x.id === toggleBtn.dataset.toggleNurse);
+          if (n) n.available = !n.available;
+          saveState(); renderAll(); return;
+        }
+        const delBtn = e.target.closest('[data-del-nurse]');
+        if (delBtn) {
+          state.nurses = state.nurses.filter(x => x.id !== delBtn.dataset.delNurse);
+          saveState(); renderAll();
+        }
+      });
+
+      // Admin: Ownership Form
+      document.getElementById('admin-ownership-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.ownership.nurseName = document.getElementById('own-nurse-name').value.trim();
+        state.ownership.phone = document.getElementById('own-phone').value.trim();
+        state.ownership.clinic = document.getElementById('own-clinic').value.trim();
+        state.ownership.footerText = document.getElementById('own-footer').value.trim();
+        state.ownership.bio = document.getElementById('own-bio').value.trim();
+        if (state.nurses[0]) state.nurses[0].name = state.ownership.nurseName;
+        saveState(); renderAll();
+        showToast('تم حفظ معلومات الملكية والممرض بنجاح', 'success');
+      });
+
+      // Admin: Telegram Chat ID Auto-Detect & Test
+      document.getElementById('btn-fetch-tg-chatid').addEventListener('click', async () => {
+        try {
+          const res = await fetch(`https://api.telegram.org/bot${state.telegramToken}/getUpdates`);
+          const data = await res.json();
+          if (data.ok && data.result && data.result.length) {
+            const last = data.result[data.result.length - 1];
+            const chatId = (last.message && last.message.chat && last.message.chat.id) || (last.callback_query && last.callback_query.message.chat.id);
+            if (chatId) {
+              state.telegramChatId = String(chatId);
+              document.getElementById('tg-chat-id-input').value = state.telegramChatId;
+              saveState();
+              showToast('تم جلب Chat ID بنجاح: ' + chatId, 'success');
+              return;
+            }
+          }
+          showToast('لم يتم العثور على رسائل جديدة. أرسل /start للبوت على تلجرام أولاً.', 'warning');
+        } catch (err) {
+          showToast('تعذر الاتصال بتلجرام من المتصفح، يمكنك إدخال Chat ID يدوياً.', 'warning');
+        }
+      });
+
+      document.getElementById('btn-save-tg').addEventListener('click', () => {
+        state.telegramChatId = document.getElementById('tg-chat-id-input').value.trim();
+        saveState();
+        showToast('تم حفظ إعدادات التلجرام', 'success');
+      });
+
+      document.getElementById('btn-test-tg').addEventListener('click', async () => {
+        state.telegramChatId = document.getElementById('tg-chat-id-input').value.trim();
+        saveState();
+        const r = await sendTelegramMessage('✅ رسالة اختبار من منصة الرضا للرعاية التمريضية — الإشعارات تعمل بنجاح!');
+        if (r.ok) showToast('تم إرسال إشعار الاختبار إلى تلجرام!', 'success');
+        else showToast('يرجى التأكد من إدخال Chat ID الصحيح وتفعيل البوت.', 'warning');
+      });
+
+      // Telegram Password Recovery Modal
+      const recModal = document.getElementById('recovery-modal');
+      function openRecovery() {
+        recModal.classList.remove('hidden');
+        recModal.classList.add('flex');
+      }
+      document.getElementById('btn-open-recovery-nurse').addEventListener('click', openRecovery);
+      document.getElementById('btn-open-recovery-admin').addEventListener('click', openRecovery);
+      document.getElementById('btn-close-recovery').addEventListener('click', () => {
+        recModal.classList.add('hidden');
+        recModal.classList.remove('flex');
+      });
+
+      document.getElementById('btn-send-tg-otp').addEventListener('click', async () => {
+        generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+        document.getElementById('otp-verify-box').classList.remove('hidden');
+        const res = await sendTelegramMessage(`🔐 كود استرداد كلمة المرور لمنصة الرضا: <b>${generatedOtp}</b>`);
+        if (res.ok) {
+          showToast('تم إرسال كود الاسترداد إلى حسابك في التلجرام', 'success');
+        } else {
+          showToast(`كود الاسترداد (وضع المعاينة لعدم ربط Chat ID): ${generatedOtp}`, 'warning');
+        }
+      });
+
+      document.getElementById('btn-verify-otp').addEventListener('click', () => {
+        const entered = document.getElementById('otp-code-input').value.trim();
+        if (entered && entered === generatedOtp) {
+          nurseUnlocked = true;
+          adminUnlocked = true;
+          document.getElementById('nurse-auth-gate').classList.add('hidden');
+          document.getElementById('nurse-workspace').classList.remove('hidden');
+          document.getElementById('admin-auth-gate').classList.add('hidden');
+          document.getElementById('admin-workspace').classList.remove('hidden');
+          recModal.classList.add('hidden');
+          recModal.classList.remove('flex');
+          showToast('تم التحقق من الكود وفتح الجلسة! كلمة المرور: ' + state.password, 'success');
+        } else {
+          showToast('الكود غير صحيح', 'error');
+        }
+      });
+
+      // Print Certificate
+      document.getElementById('btn-print-cert').addEventListener('click', () => window.print());
+
+      // Sync across separated Patient & Nurse+Admin tabs via localStorage
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === STORAGE_KEY) {
+          state = loadState();
+          renderAll();
+        }
+      });
+
+      // Init
+      renderAll();
+      startCloudRealtimeSync();
+      updateClockAndFridayRule();
+      setInterval(updateClockAndFridayRule, 1000);
+    })();
+  </script>
+</body>
+</html>
